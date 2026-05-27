@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShelterMap — Toronto Climate Vulnerability Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #F7F6F3;
+  --surface: #FFFFFF;
+  --surface-alt: #F0EFEB;
+  --text: #1A1A18;
+  --text-mid: #5A5A56;
+  --text-muted: #8A8A84;
+  --border: rgba(0,0,0,0.08);
+  --accent: #1D6B52;
+  --accent-light: #E1F5EE;
+  --accent-text: #085041;
+  --severe: #C0392B;
+  --severe-light: #FCEBEB;
+  --severe-text: #791F1F;
+  --high: #D4820A;
+  --high-light: #FEF5E0;
+  --high-text: #633806;
+  --moderate: #2E78C2;
+  --moderate-light: #E6F1FB;
+  --moderate-text: #0C447C;
+  --lower: #1D9E75;
+  --lower-light: #E1F5EE;
+  --lower-text: #085041;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --font: 'DM Sans', -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 1rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-icon {
+  width: 36px; height: 36px;
+  background: var(--accent);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo-icon svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.logo h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.logo h1 span { color: var(--accent); }
+
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--accent-light);
+  color: var(--accent-text);
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 420px;
+  height: calc(100vh - 57px);
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.sidebar {
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+
+.metric-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 1.25rem;
+}
+
+.metric-card {
+  background: var(--surface-alt);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+
+.metric-card .label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.metric-card .value {
+  font-size: 22px;
+  font-weight: 700;
+  font-family: var(--mono);
+  letter-spacing: -0.5px;
+}
+
+.metric-card .value.severe { color: var(--severe); }
+.metric-card .value.accent { color: var(--accent); }
+
+.section-title {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.section-title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.weight-group { margin-bottom: 1.25rem; }
+
+.weight-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.weight-row label {
+  font-size: 13px;
+  width: 140px;
+  flex-shrink: 0;
+  color: var(--text-mid);
+}
+
+.weight-row input[type="range"] {
+  flex: 1;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--surface-alt);
+  border-radius: 4px;
+  outline: none;
+}
+
+.weight-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+}
+
+.weight-row .wval {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--mono);
+  width: 32px;
+  text-align: right;
+  color: var(--accent);
+}
+
+.weight-total {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.ranking-list { margin-bottom: 1rem; }
+
+.rank-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.rank-item:hover { background: var(--surface-alt); margin: 0 -16px; padding: 8px 16px; }
+
+.rank-num {
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--mono);
+  color: var(--text-muted);
+  width: 22px;
+  flex-shrink: 0;
+}
+
+.rank-name {
+  font-size: 13px;
+  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-bar-wrap {
+  width: 80px;
+  height: 6px;
+  background: var(--surface-alt);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.rank-bar { height: 100%; border-radius: 3px; transition: width 0.4s; }
+
+.rank-score {
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--mono);
+  width: 28px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.rank-tier {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+  width: 68px;
+  text-align: center;
+}
+
+.tier-severe  { background: var(--severe-light);   color: var(--severe-text); }
+.tier-high    { background: var(--high-light);      color: var(--high-text); }
+.tier-moderate{ background: var(--moderate-light);  color: var(--moderate-text); }
+.tier-lower   { background: var(--lower-light);     color: var(--lower-text); }
+
+.legend-strip {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-mid);
+}
+
+.legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 3px;
+}
+
+.info-box {
+  background: var(--accent-light);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-top: 1rem;
+}
+
+.info-box p {
+  font-size: 12px;
+  color: var(--accent-text);
+  line-height: 1.6;
+}
+
+.info-box strong { font-weight: 700; }
+
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius) !important;
+  font-family: var(--font) !important;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12) !important;
+}
+
+.leaflet-popup-content { margin: 14px 16px !important; }
+
+.popup-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.popup-score {
+  font-size: 28px;
+  font-weight: 700;
+  font-family: var(--mono);
+  margin: 4px 0 8px;
+}
+
+.popup-breakdown {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+
+.popup-breakdown dt { color: var(--text-muted); }
+.popup-breakdown dd { font-weight: 600; text-align: right; font-family: var(--mono); }
+
+.cooling-icon {
+  background: #2E78C2;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+}
+
+@media (max-width: 900px) {
+  .main-grid { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; }
+  .sidebar { border-left: none; border-top: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24"><path d="M3 21V9l9-7 9 7v12a1 1 0 01-1 1H4a1 1 0 01-1-1z"/><path d="M9 21V12h6v9"/></svg>
+    </div>
+    <h1>Shelter<span>Map</span></h1>
+  </div>
+  <span class="badge">Seneca Energy Hackathon 2026 — Theme 3</span>
+</header>
+
+<div class="main-grid">
+  <div id="map"></div>
+  <aside class="sidebar">
+    <div class="metric-row" id="metrics"></div>
+
+    <div class="section-title">Legend</div>
+    <div class="legend-strip">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--severe)"></div>Severe ≥ 70</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--high)"></div>High 58–69</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--moderate)"></div>Moderate 46–57</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--lower)"></div>Lower &lt; 46</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#2E78C2; border-radius:50%;"></div>Cooling centre</div>
+    </div>
+
+    <div class="section-title">Index weights</div>
+    <div class="weight-group" id="sliders"></div>
+
+    <div class="section-title">Vulnerability ranking</div>
+    <div class="ranking-list" id="ranking"></div>
+
+    <div class="info-box">
+      <p><strong>How it works:</strong> The Climate Vulnerability Index (CVI) combines five normalized indicators per neighbourhood. Adjust the weights above to explore how different priorities shift the ranking. Neighbourhoods with high CVI scores and large gaps to the nearest cooling centre are the highest-priority areas for intervention.</p>
+    </div>
+  </aside>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ========== DATA ========== */
+const factors = [
+  {key:'heat',  label:'Heat vulnerability', w:30},
+  {key:'flood', label:'Flood risk',         w:20},
+  {key:'income',label:'Low-income %',       w:20},
+  {key:'senior',label:'Seniors 65+ %',      w:15},
+  {key:'gap',   label:'Cooling-centre gap',  w:15}
+];
+
+const hoods = [
+  {name:'Regent Park',       lat:43.6580, lng:-79.3640, heat:88, flood:62, income:74, senior:41, gap:35},
+  {name:'Thorncliffe Park',  lat:43.7070, lng:-79.3460, heat:82, flood:48, income:69, senior:38, gap:58},
+  {name:'Jane & Finch',      lat:43.7650, lng:-79.5150, heat:79, flood:55, income:81, senior:46, gap:71},
+  {name:'Moss Park',         lat:43.6550, lng:-79.3720, heat:91, flood:67, income:77, senior:52, gap:29},
+  {name:'Weston',            lat:43.7000, lng:-79.5170, heat:71, flood:73, income:64, senior:59, gap:64},
+  {name:'Malvern',           lat:43.8060, lng:-79.2170, heat:68, flood:44, income:66, senior:43, gap:77},
+  {name:'Parkdale',          lat:43.6390, lng:-79.4410, heat:84, flood:58, income:71, senior:48, gap:33},
+  {name:'Rexdale',           lat:43.7410, lng:-79.5580, heat:74, flood:69, income:72, senior:55, gap:68},
+  {name:'Crescent Town',     lat:43.6910, lng:-79.2870, heat:80, flood:41, income:67, senior:62, gap:54},
+  {name:'Kensington Market', lat:43.6540, lng:-79.4010, heat:77, flood:39, income:52, senior:44, gap:22},
+  {name:'Eglinton East',     lat:43.7350, lng:-79.2650, heat:65, flood:51, income:63, senior:57, gap:73},
+  {name:'Mount Dennis',      lat:43.6930, lng:-79.4710, heat:72, flood:64, income:70, senior:50, gap:61},
+  {name:'Scarborough Village',lat:43.7440,lng:-79.2360, heat:70, flood:58, income:68, senior:47, gap:69},
+  {name:'Flemingdon Park',   lat:43.7230, lng:-79.3370, heat:83, flood:46, income:73, senior:40, gap:52},
+  {name:'Black Creek',       lat:43.7540, lng:-79.5290, heat:76, flood:70, income:75, senior:53, gap:66},
+  {name:'South Riverdale',   lat:43.6600, lng:-79.3410, heat:78, flood:63, income:58, senior:50, gap:31},
+  {name:'Agincourt',         lat:43.7870, lng:-79.2740, heat:63, flood:42, income:60, senior:61, gap:70},
+  {name:'Woburn',            lat:43.7740, lng:-79.2270, heat:66, flood:47, income:65, senior:54, gap:74},
+  {name:'Downsview',         lat:43.7500, lng:-79.4700, heat:73, flood:52, income:67, senior:49, gap:59},
+  {name:'Lawrence Heights',  lat:43.7250, lng:-79.4420, heat:80, flood:50, income:76, senior:45, gap:56}
+];
+
+const coolingCentres = [
+  {name:'Metro Hall Cooling Centre',         lat:43.6454, lng:-79.3905},
+  {name:'Scarborough Civic Centre',          lat:43.7725, lng:-79.2578},
+  {name:'North York Civic Centre',           lat:43.7676, lng:-79.4136},
+  {name:'East York Civic Centre',            lat:43.6909, lng:-79.3278},
+  {name:'Etobicoke Civic Centre',            lat:43.6205, lng:-79.5132},
+  {name:'Regent Park Community Centre',      lat:43.6594, lng:-79.3622},
+  {name:'Thorncliffe Park Library',          lat:43.7039, lng:-79.3445},
+  {name:'Jane/Finch Community Centre',       lat:43.7614, lng:-79.5177},
+  {name:'Malvern Community Centre',          lat:43.8098, lng:-79.2216},
+  {name:'Rexdale Community Hub',             lat:43.7380, lng:-79.5644},
+  {name:'Parkdale Library',                  lat:43.6378, lng:-79.4414},
+  {name:'Mount Dennis Library',              lat:43.6912, lng:-79.4699},
+  {name:'Agincourt Recreation Centre',       lat:43.7910, lng:-79.2753},
+  {name:'Lawrence Heights Community Centre', lat:43.7263, lng:-79.4399}
+];
+
+/* ========== MAP ========== */
+const map = L.map('map', {zoomControl: false}).setView([43.71, -79.38], 12);
+
+L.control.zoom({position:'topright'}).addTo(map);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  maxZoom: 18
+}).addTo(map);
+
+const circleMarkers = [];
+const coolingMarkerLayer = L.layerGroup().addTo(map);
+
+coolingCentres.forEach(c => {
+  L.circleMarker([c.lat, c.lng], {
+    radius: 6,
+    fillColor: '#2E78C2',
+    color: '#fff',
+    weight: 2,
+    fillOpacity: 0.9
+  }).bindPopup(`<div style="font-family:'DM Sans',sans-serif;"><div style="font-weight:700;font-size:13px;">${c.name}</div><div style="font-size:12px;color:#5A5A56;margin-top:2px;">Designated cooling centre</div></div>`)
+   .addTo(coolingMarkerLayer);
+});
+
+function tierInfo(s) {
+  if (s >= 70) return {label:'Severe',   color:'#C0392B', cls:'tier-severe'};
+  if (s >= 58) return {label:'High',     color:'#D4820A', cls:'tier-high'};
+  if (s >= 46) return {label:'Moderate', color:'#2E78C2', cls:'tier-moderate'};
+  return                {label:'Lower',   color:'#1D9E75', cls:'tier-lower'};
+}
+
+function drawMarkers() {
+  circleMarkers.forEach(m => map.removeLayer(m));
+  circleMarkers.length = 0;
+
+  hoods.forEach(h => {
+    const t = tierInfo(h.score);
+    const cm = L.circleMarker([h.lat, h.lng], {
+      radius: 10 + (h.score / 8),
+      fillColor: t.color,
+      color: '#fff',
+      weight: 2,
+      fillOpacity: 0.75
+    }).addTo(map);
+
+    cm.bindPopup(`
+      <div style="font-family:'DM Sans',sans-serif; min-width:200px;">
+        <div class="popup-title">${h.name}</div>
+        <div class="popup-score" style="color:${t.color};">${h.score}<span style="font-size:14px;color:#8A8A84;font-weight:400;"> / 100</span></div>
+        <span class="${t.cls}" style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:0.3px;">${t.label} risk</span>
+        <dl class="popup-breakdown" style="margin-top:10px;">
+          <dt>Heat</dt><dd>${h.heat}</dd>
+          <dt>Flood</dt><dd>${h.flood}</dd>
+          <dt>Low-income</dt><dd>${h.income}</dd>
+          <dt>Seniors</dt><dd>${h.senior}</dd>
+          <dt>Cooling gap</dt><dd>${h.gap}</dd>
+        </dl>
+      </div>
+    `);
+
+    circleMarkers.push(cm);
+  });
+}
+
+/* ========== COMPUTATION ========== */
+function compute() {
+  const tot = factors.reduce((a,f) => a + f.w, 0) || 1;
+  hoods.forEach(h => {
+    h.score = Math.round(factors.reduce((a,f) => a + h[f.key] * f.w, 0) / tot);
+  });
+
+  const sorted = [...hoods].sort((a,b) => b.score - a.score);
+  const severe = sorted.filter(h => h.score >= 70).length;
+  const high = sorted.filter(h => h.score >= 58 && h.score < 70).length;
+  const avg = Math.round(sorted.reduce((a,h) => a + h.score, 0) / sorted.length);
+
+  document.getElementById('metrics').innerHTML = [
+    {l:'Neighbourhoods', v:sorted.length, c:''},
+    {l:'Severe risk',    v:severe,        c:'severe'},
+    {l:'Highest CVI',    v:sorted[0].score, c:'severe'},
+    {l:'Average CVI',    v:avg,           c:'accent'}
+  ].map(m => `
+    <div class="metric-card">
+      <div class="label">${m.l}</div>
+      <div class="value ${m.c}">${m.v}</div>
+    </div>
+  `).join('');
+
+  const max = sorted[0].score || 1;
+  document.getElementById('ranking').innerHTML = sorted.map((h,i) => {
+    const t = tierInfo(h.score);
+    return `
+      <div class="rank-item" onclick="map.flyTo([${h.lat},${h.lng}],14);circleMarkers.find(m=>{let ll=m.getLatLng();return Math.abs(ll.lat-${h.lat})<0.001})?.openPopup()">
+        <span class="rank-num">${i+1}</span>
+        <span class="rank-name">${h.name}</span>
+        <div class="rank-bar-wrap"><div class="rank-bar" style="width:${Math.round(h.score/max*100)}%;background:${t.color}"></div></div>
+        <span class="rank-score" style="color:${t.color}">${h.score}</span>
+        <span class="rank-tier ${t.cls}">${t.label}</span>
+      </div>`;
+  }).join('');
+
+  drawMarkers();
+}
+
+/* ========== SLIDERS ========== */
+document.getElementById('sliders').innerHTML = factors.map((f,i) => `
+  <div class="weight-row">
+    <label>${f.label}</label>
+    <input type="range" min="0" max="50" step="5" value="${f.w}" data-i="${i}">
+    <span class="wval" id="wv${i}">${f.w}%</span>
+  </div>
+`).join('') + '<div class="weight-total" id="wtotal"></div>';
+
+document.querySelectorAll('#sliders input[type="range"]').forEach(s => {
+  s.addEventListener('input', e => {
+    const i = +e.target.dataset.i;
+    factors[i].w = +e.target.value;
+    document.getElementById('wv'+i).textContent = e.target.value + '%';
+    const sum = factors.reduce((a,f) => a + f.w, 0);
+    document.getElementById('wtotal').textContent = `Weights total ${sum}% — scores are normalised.`;
+    compute();
+  });
+});
+
+const sum = factors.reduce((a,f) => a + f.w, 0);
+document.getElementById('wtotal').textContent = `Weights total ${sum}% — scores are normalised.`;
+compute();
+</script>
+</body>
+</html>
